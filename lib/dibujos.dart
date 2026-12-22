@@ -1,4 +1,4 @@
-/// Personajes y casa. Todo se dibuja con código: no hay imágenes que mantener.
+/// Personajes. Todo se dibuja con código: no hay imágenes que mantener.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -25,18 +25,18 @@ class Cara extends StatelessWidget {
             shape: BoxShape.circle,
             border: Border.all(color: marca ?? (elegida ? luna : noche), width: elegida || marca != null ? 3 : 2),
           ),
-          child: ClipOval(child: CustomPaint(painter: _Cara(persona))),
+          child: ClipOval(child: CustomPaint(painter: PintaCara(persona))),
         ),
       );
 }
 
-class _Cara extends CustomPainter {
-  const _Cara(this.p);
+class PintaCara extends CustomPainter {
+  const PintaCara(this.p);
   final int p;
-  static const _fondo = [Color(0xFFFFD9C7), Color(0xFFCDE7F5), Color(0xFFE5D4F7), Color(0xFFD8EBC4)];
-  static const _piel = [Color(0xFFF3C09A), Color(0xFFE2A577), Color(0xFFB97A50), Color(0xFFF0B78E)];
-  static const _pelo = [Color(0xFFC4412E), Color(0xFF3A2A22), Color(0xFF241A2E), Color(0xFFD08A2E)];
-  static const _ropa = [Color(0xFF2F7D6B), Color(0xFF33456F), Color(0xFFB03A5B), Color(0xFF7A4FB0)];
+  static const _fondo = [Color(0xFFFFD9C7), Color(0xFFCDE7F5), Color(0xFFE5D4F7), Color(0xFFD8EBC4), Color(0xFFFFEFC2)];
+  static const _piel = [Color(0xFFF3C09A), Color(0xFFE2A577), Color(0xFFB97A50), Color(0xFFF0B78E), Color(0xFFEFC3A4)];
+  static const _pelo = [Color(0xFFC4412E), Color(0xFF3A2A22), Color(0xFF241A2E), Color(0xFFD08A2E), Color(0xFFD9D5E3)];
+  static const _ropa = [Color(0xFF2F7D6B), Color(0xFF33456F), Color(0xFFB03A5B), Color(0xFF7A4FB0), Color(0xFF1F8A8C)];
 
   @override
   void paint(Canvas c, Size s) {
@@ -54,6 +54,7 @@ class _Cara extends CustomPainter {
     c.drawRect(const Rect.fromLTWH(0, 0, 100, 100), f(_fondo[p]));
     if (p == 0) c.drawRRect(RRect.fromLTRBR(20, 18, 80, 76, const Radius.circular(28)), pelo); // melena
     if (p == 2) o(50, 14, 28, 24, pelo); // moño
+    if (p == 4) c.drawRRect(RRect.fromLTRBR(22, 30, 78, 86, const Radius.circular(18)), pelo); // melena gris
     o(50, 104, 78, 50, f(_ropa[p]));
     c.drawRect(const Rect.fromLTWH(42, 66, 16, 18), piel);
     if (p == 2) o(50, 44, 58, 58, pelo);
@@ -72,6 +73,12 @@ class _Cara extends CustomPainter {
         c.drawPath(Path()..moveTo(27, 54)..quadraticBezierTo(38, 64, 50, 60)..quadraticBezierTo(62, 64, 73, 54)..quadraticBezierTo(74, 84, 50, 86)..quadraticBezierTo(26, 84, 27, 54), pelo);
         o(46, 27, 60, 24, f(const Color(0xFF3B3560)));
         c.drawLine(const Offset(44, 15), const Offset(46, 10), l(const Color(0xFF3B3560), 4));
+      case 4: // turbante con joya y pendientes
+        o(50, 26, 58, 34, f(const Color(0xFF1F8A8C)));
+        c.drawArc(const Rect.fromLTWH(24, 14, 52, 30), .5, 2.1, false, l(const Color(0xFF14696B), 3));
+        o(50, 34, 10, 12, f(const Color(0xFFFF6B8B)));
+        o(27, 64, 6, 9, f(luna));
+        o(73, 64, 6, 9, f(luna));
     }
     o(41, 49, 5.5, 7, tintaP);
     o(59, 49, 5.5, 7, tintaP);
@@ -83,93 +90,12 @@ class _Cara extends CustomPainter {
     final boca = p == 3 ? 67.0 : 62.0;
     if (p != 1) {
       c.drawArc(Rect.fromCenter(center: Offset(50, boca), width: 14, height: 9), .3, 2.5, false,
-          l(p == 0 ? const Color(0xFFA5303A) : noche, 2.8));
+          l(p == 0 || p == 4 ? const Color(0xFFA5303A) : noche, 2.8));
     }
   }
 
   @override
-  bool shouldRepaint(_Cara o) => o.p != p;
-}
-
-/// Plano 2x2. `sitios[persona]` es su sala, o null si aún no se sabe.
-class Casa extends StatelessWidget {
-  const Casa({super.key, required this.sitios, this.marcas = const {}, this.alTocar, this.alSoltar, this.descartes, this.alDescartar, this.cerrada});
-  final List<int?> sitios;
-  final Map<int, Color> marcas;
-  final void Function(int sala)? alTocar;
-  final void Function(int persona, int sala)? alSoltar;
-
-  /// Descartes (✗) de la persona elegida, por sala.
-  final List<bool>? descartes;
-  final void Function(int sala)? alDescartar;
-  final int? cerrada;
-
-  static const _muro = 6.0;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, k) {
-        final w = (k.maxWidth - _muro * 3) / 2, h = (k.maxHeight - _muro * 3) / 2;
-        final cara = (h * .46).clamp(30.0, (w - 12) / 4 + 4);
-        Offset origen(int s) => Offset(_muro + (s % 2) * (w + _muro), _muro + (s ~/ 2) * (h + _muro));
-        return Container(
-          decoration: BoxDecoration(color: const Color(0xFF0C0A1A), borderRadius: BorderRadius.circular(16)),
-          child: Stack(children: [
-            for (var s = 0; s < 4; s++)
-              Positioned(left: origen(s).dx, top: origen(s).dy, width: w, height: h, child: _sala(s)),
-            for (var p = 0; p < 4; p++)
-              if (sitios[p] case final s?)
-                AnimatedPositioned(
-                  key: ValueKey(p),
-                  duration: const Duration(milliseconds: 650),
-                  curve: Curves.easeInOutCubic,
-                  left: origen(s).dx + 6 + _hueco(p, s) * ((w - 12 - cara) / 3),
-                  top: origen(s).dy + h - cara - 6,
-                  child: IgnorePointer(child: Cara(p, lado: cara, marca: marcas[p])),
-                ),
-          ]),
-        );
-      });
-
-  int _hueco(int p, int s) => [for (var q = 0; q < p; q++) if (sitios[q] == s) q].length;
-
-  Widget _sala(int s) => DragTarget<int>(
-        onWillAcceptWithDetails: (_) => alSoltar != null,
-        onAcceptWithDetails: (d) => alSoltar?.call(d.data, s),
-        builder: (context, encima, _) {
-          final tachada = descartes?[s] ?? false;
-          return Semantics(
-            button: alTocar != null,
-            label: salas[s],
-            child: Material(
-              color: Color.lerp(colorSala[s], encima.isNotEmpty ? Colors.white : noche, encima.isNotEmpty ? .35 : (tachada ? .5 : 0)),
-              borderRadius: BorderRadius.circular(11),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: alTocar == null ? null : () => alTocar!(s),
-                child: Stack(children: [
-                  Positioned(right: -6, bottom: -10, child: Icon(iconoSala[s], size: 84, color: noche.withValues(alpha: .13))),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 0, 0),
-                    child: ExcludeSemantics(child: Text(salas[s], maxLines: 1, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2), style: titulo(16, noche))),
-                  ),
-                  if (cerrada == s) const Positioned(right: 8, top: 8, child: Icon(Icons.lock, color: noche, size: 24)),
-                  if (alDescartar != null)
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      child: IconButton(
-                        key: ValueKey('x$s'),
-                        tooltip: tachada ? 'Quitar descarte' : 'Descartar sala',
-                        onPressed: () => alDescartar!(s),
-                        icon: Icon(tachada ? Icons.cancel : Icons.close, color: tachada ? alerta : noche.withValues(alpha: .6), size: 22),
-                      ),
-                    ),
-                ]),
-              ),
-            ),
-          );
-        },
-      );
+  bool shouldRepaint(PintaCara o) => o.p != p;
 }
 
 class Estrellas extends StatelessWidget {

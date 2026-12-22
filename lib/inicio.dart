@@ -3,91 +3,144 @@ import 'package:material_ui/material_ui.dart';
 import 'dibujos.dart';
 import 'juego.dart';
 import 'modelo.dart';
-import 'progreso.dart';
+import 'narrativa.dart';
+import 'partida.dart';
+import 'sonido.dart';
 import 'tema.dart';
 
-/// El caso del día depende solo de la fecha: todos juegan el mismo sin servidor.
-int casoDelDia(DateTime hoy, int total) =>
-    DateTime.utc(hoy.year, hoy.month, hoy.day).difference(DateTime.utc(2026)).inDays % total;
+/// Casos resueltos de un capítulo que abren el siguiente.
+const paraAbrir = 4;
 
 class Inicio extends StatefulWidget {
-  const Inicio(this.casos, this.progreso, {super.key});
-  final List<Caso> casos;
-  final Progreso progreso;
+  const Inicio(this.historia, this.diarios, this.memoria, {super.key});
+  final List<Caso> historia, diarios;
+  final Memoria memoria;
   @override
   State<Inicio> createState() => _InicioState();
 }
 
 class _InicioState extends State<Inicio> {
-  Future<void> _abre(int i) async {
-    if (!widget.progreso.reglasVistas) {
-      await muestraReglas(context);
-      widget.progreso.reglasVistas = true;
-      if (!mounted) return;
-    }
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Juego(widget.casos, widget.progreso, i)));
+  Partida _de(int i) => widget.memoria.partida('$i', widget.historia[i]);
+  bool _hecho(int i) => _de(i).estrellas > 0;
+  Iterable<int> _casosDe(int cap) => [for (var i = 0; i < widget.historia.length; i++) if (widget.historia[i].capitulo == cap) i];
+  bool _abierto(int cap) => cap == 1 || _casosDe(cap - 1).where(_hecho).length >= paraAbrir;
+
+  Future<void> _ve(Widget w) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
     if (mounted) setState(() {});
   }
 
+  void _historia(int i) => _ve(Juego(historia: widget.historia, indice: i, memoria: widget.memoria, abierto: _abierto));
+
   @override
   Widget build(BuildContext context) {
-    final total = widget.casos.length, hoy = casoDelDia(DateTime.now(), total);
-    final partidas = [for (var i = 0; i < total; i++) widget.progreso.partida(i)];
-    final ganados = partidas.where((p) => p.estado == Estado.ganado).length;
+    final hoy = diaDe(DateTime.now()), diario = widget.diarios[hoy % widget.diarios.length];
+    final hoyHecho = widget.memoria.partida('d$hoy', diario).estrellas > 0, racha = widget.memoria.racha(hoy);
+    final siguiente = [for (var i = 0; i < widget.historia.length; i++) if (!_hecho(i) && _abierto(widget.historia[i].capitulo)) i].firstOrNull;
+    final estrellas = [for (var i = 0; i < widget.historia.length; i++) _de(i).estrellas].fold(0, (a, b) => a + b);
     return Scaffold(
       body: SafeArea(
-        child: CustomScrollView(slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-            sliver: SliverList.list(children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Text('Antes de\nMedianoche', style: titulo(40))),
-                IconButton(
-                  tooltip: 'Cómo se juega',
-                  onPressed: () => muestraReglas(context),
-                  icon: const Icon(Icons.help_outline, color: tenue, size: 28),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              const Text('Alguien caerá envenenado a las doce. Descubre quién, y cambia la noche.',
-                  style: TextStyle(fontSize: 17, color: tenue, height: 1.4)),
-              const SizedBox(height: 22),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [for (var p = 0; p < 4; p++) Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Cara(p, lado: 68)))]),
-              const SizedBox(height: 22),
-              FilledButton(onPressed: () => _abre(ganados == 0 ? 0 : hoy), child: Text(ganados == 0 ? 'Jugar el primer caso' : 'Caso del día: n.º ${hoy + 1}')),
-              const SizedBox(height: 28),
-              Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
-                Text('Todos los casos', style: titulo(21, claro)),
-                Text('$ganados de $total resueltos', style: const TextStyle(color: tenue)),
-              ]),
-            ]),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 84, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 66 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.6)),
-              itemCount: total,
-              itemBuilder: (context, i) => Material(
-                color: partidas[i].estado == Estado.ganado ? panel : tinta,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: i == hoy ? luna : borde)),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _abre(i),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text('${i + 1}', style: titulo(20, claro)),
-                    if (partidas[i].estado == Estado.perdido)
-                      const Icon(Icons.visibility, size: 16, color: tenue)
-                    else
-                      Estrellas(partidas[i].estrellas, lado: 15),
-                  ]),
-                ),
-              ),
+        child: ListView(padding: const EdgeInsets.fromLTRB(18, 20, 18, 28), children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Text('Antes de\nMedianoche', style: titulo(40))),
+            IconButton(
+              tooltip: Sonido.activo ? 'Quitar sonido' : 'Poner sonido',
+              onPressed: () => setState(() => widget.memoria.silencio = !(Sonido.activo = !Sonido.activo)),
+              icon: Icon(Sonido.activo ? Icons.volume_up : Icons.volume_off, color: tenue),
             ),
-          ),
+            IconButton(tooltip: 'Cómo se juega', onPressed: () => muestraReglas(context), icon: const Icon(Icons.help_outline, color: tenue)),
+          ]),
+          const SizedBox(height: 8),
+          const Text('Dibuja la noche. Descubre el crimen. Cámbialo.', style: TextStyle(fontSize: 17, color: tenue, height: 1.4)),
+          const SizedBox(height: 18),
+          SizedBox(height: 132, child: CustomPaint(painter: _Hilos(), child: const SizedBox.expand())),
+          const SizedBox(height: 18),
+          if (siguiente != null)
+            FilledButton(
+              onPressed: () => _historia(siguiente),
+              child: Text(siguiente == 0 ? 'Jugar' : 'Seguir: caso ${siguiente + 1}'),
+            ),
+          if (_abierto(3)) ...[
+            const SizedBox(height: 10),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52), side: const BorderSide(color: borde), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () => _ve(Juego(historia: [diario], indice: 0, memoria: widget.memoria, dia: hoy)),
+              child: Text('${hoyHecho ? 'Caso de hoy resuelto' : 'Caso de hoy'}${racha > 0 ? '. Racha: $racha ${racha == 1 ? 'día' : 'días'}' : ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+          ],
+          for (final MapEntry(key: n, value: c) in capitulos.entries) ...[
+            const SizedBox(height: 28),
+            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
+              Text(c.titulo, style: titulo(22, _abierto(n) ? claro : tenue)),
+              if (n == 1) Text('$estrellas de ${widget.historia.length * 3} estrellas', style: const TextStyle(color: tenue)),
+            ]),
+            const SizedBox(height: 3),
+            Text(_abierto(n) ? c.novedad : 'Se abre al resolver $paraAbrir casos de «${capitulos[n - 1]!.titulo}».', style: const TextStyle(color: tenue, height: 1.35)),
+            if (_abierto(n)) ...[
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [for (final i in _casosDe(n)) _boton(i, i == siguiente)]),
+            ],
+          ],
         ]),
       ),
     );
   }
+
+  Widget _boton(int i, bool toca) => Material(
+        color: _hecho(i) ? panel : tinta,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: toca ? luna : borde)),
+        child: InkWell(
+          key: ValueKey('caso$i'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _historia(i),
+          child: SizedBox(
+            width: 62,
+            height: 58,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [Text('${i + 1}', style: titulo(20, claro)), Estrellas(_de(i).estrellas, lado: 14)]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Dibujo de portada: los cinco hilos se cruzan camino de la medianoche.
+class _Hilos extends CustomPainter {
+  @override
+  void paint(Canvas c, Size z) {
+    const y = [[.1, .6, .3], [.35, .1, .3], [.6, .35, .85], [.85, .85, .1], [.98, .6, .62]];
+    for (final brillo in [true, false]) {
+      for (var p = 0; p < 5; p++) {
+        Offset o(int i) => Offset(24 + i * (z.width - 48) / 2, 20 + y[p][i] * (z.height - 40));
+        final t = Path()..moveTo(o(0).dx, o(0).dy);
+        for (var i = 0; i < 2; i++) {
+          final x = (o(i).dx + o(i + 1).dx) / 2;
+          t.cubicTo(x, o(i).dy, x, o(i + 1).dy, o(i + 1).dx, o(i + 1).dy);
+        }
+        final q = Paint()
+          ..color = colorHilo[p].withValues(alpha: brillo ? .35 : 1)
+          ..strokeWidth = brillo ? 13 : 4.5
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round;
+        if (brillo) q.maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+        c.drawPath(t, q);
+        if (brillo) continue;
+        const r = 21.0;
+        final k = o(const [0, 1, 2, 0, 1][p]);
+        c
+          ..drawCircle(k, r + 3, Paint()..color = colorHilo[p])
+          ..save()
+          ..clipPath(Path()..addOval(Rect.fromCircle(center: k, radius: r)))
+          ..translate(k.dx - r, k.dy - r);
+        PintaCara(p).paint(c, const Size.square(r * 2));
+        c.restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Hilos o) => false;
 }
 
 Future<void> muestraReglas(BuildContext context) => showModalBottomSheet<void>(
@@ -100,18 +153,15 @@ Future<void> muestraReglas(BuildContext context) => showModalBottomSheet<void>(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Cómo se juega', style: titulo(28)),
           for (final (t, d) in const [
-            ('Descubre la noche', 'Cuatro personas pasan por la casa a las 21h, 22h y 23h. Nadie repite sala.'),
-            ('Busca el crimen', 'Solo una vez en toda la noche quedan dos personas a solas en una sala. Una envenena a la otra, que caerá a medianoche.'),
-            ('Pilla la mentira', 'Solo miente quien asesina. Las demás declaraciones y todas las pruebas son ciertas.'),
-            ('Cambia la noche', 'Usa tus dos cartas para que asesino y víctima nunca queden a solas y, además, coincidan en una sala con algún testigo.'),
+            ('Dibuja la noche', 'Cada persona es un hilo que pasa por una sala cada hora. Nadie repite sala. Pasa el dedo por el tablero, o toca una casilla. Tócala otra vez para tacharla.'),
+            ('Descubre el crimen', 'Solo una vez en toda la noche quedan dos personas a solas: una envenena a la otra. Solo miente quien asesina, y las pruebas siempre son ciertas.'),
+            ('Cambia el destino', 'Suelta tus cartas sobre los hilos. El asesino atacará en cuanto pille a su víctima a solas y, si no lo consigue, irá a por ella a última hora. Haz que entonces haya testigos.'),
           ]) ...[
             const SizedBox(height: 18),
             Text(t, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 3),
             Text(d, style: const TextStyle(fontSize: 16, color: tenue, height: 1.4)),
           ],
-          const SizedBox(height: 18),
-          const Text('Tienes 3 intentos. Cada fallo y cada pista te quita una estrella.', style: TextStyle(fontSize: 16, color: luna)),
           const SizedBox(height: 22),
           FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Entendido')),
         ]),

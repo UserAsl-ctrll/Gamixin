@@ -4,26 +4,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'inicio.dart';
 import 'modelo.dart';
-import 'progreso.dart';
+import 'partida.dart';
+import 'sonido.dart';
 import 'tema.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  final casos = Caso.lista(await rootBundle.loadString('assets/casos.json'));
-  runApp(App(casos, Progreso(await SharedPreferences.getInstance())));
+  final casos = leeCasos(await rootBundle.loadString('assets/casos.json'));
+  final memoria = Memoria(await SharedPreferences.getInstance());
+  Sonido.activo = !memoria.silencio;
+  runApp(App(casos.historia, casos.diarios, memoria));
 }
 
 class App extends StatelessWidget {
-  const App(this.casos, this.progreso, {super.key});
-  final List<Caso> casos;
-  final Progreso progreso;
+  const App(this.historia, this.diarios, this.memoria, {super.key});
+  final List<Caso> historia, diarios;
+  final Memoria memoria;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Antes de Medianoche',
         debugShowCheckedModeBanner: false,
         theme: tema(),
-        home: Inicio(casos, progreso),
+        home: Inicio(historia, diarios, memoria),
       );
 }
