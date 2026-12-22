@@ -14,12 +14,12 @@ Future<void> main() async {
   final casos = leeCasos(await rootBundle.loadString('assets/casos.json'));
   final memoria = Memoria(await SharedPreferences.getInstance());
   Sonido.activo = !memoria.silencio;
-  runApp(App(casos.historia, casos.diarios, memoria));
+  runApp(App(casos, memoria));
 }
 
 class App extends StatelessWidget {
-  const App(this.historia, this.diarios, this.memoria, {super.key});
-  final List<Caso> historia, diarios;
+  const App(this.casos, this.memoria, {super.key});
+  final Casos casos;
   final Memoria memoria;
 
   @override
@@ -27,6 +27,6 @@ class App extends StatelessWidget {
         title: 'Antes de Medianoche',
         debugShowCheckedModeBanner: false,
         theme: tema(),
-        home: Inicio(historia, diarios, memoria),
+        home: Inicio(casos, memoria),
       );
 }

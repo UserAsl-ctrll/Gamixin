@@ -12,32 +12,39 @@ import 'tema.dart';
 const paraAbrir = 4;
 
 class Inicio extends StatefulWidget {
-  const Inicio(this.historia, this.diarios, this.memoria, {super.key});
-  final List<Caso> historia, diarios;
+  const Inicio(this.casos, this.memoria, {super.key});
+  final Casos casos;
   final Memoria memoria;
   @override
   State<Inicio> createState() => _InicioState();
 }
 
 class _InicioState extends State<Inicio> {
-  Partida _de(int i) => widget.memoria.partida('$i', widget.historia[i]);
+  /// ¿Se ve la lista del modo asesino?
+  late bool golpe = widget.memoria.golpe;
+  List<Caso> get _casos => golpe ? widget.casos.golpes : widget.casos.historia;
+  Map<int, Capitulo> get _capitulos => golpe ? golpes : capitulos;
+  String get _prefijo => golpe ? 'g' : '';
+  bool get _golpeAbierto => [for (var i = 0; i < widget.casos.historia.length; i++) if (widget.casos.historia[i].capitulo == 1) i].where((i) => widget.memoria.partida('$i', widget.casos.historia[i]).estrellas > 0).length >= paraAbrir;
+
+  Partida _de(int i) => widget.memoria.partida('$_prefijo$i', _casos[i]);
   bool _hecho(int i) => _de(i).estrellas > 0;
-  Iterable<int> _casosDe(int cap) => [for (var i = 0; i < widget.historia.length; i++) if (widget.historia[i].capitulo == cap) i];
-  bool _abierto(int cap) => cap == 1 || _casosDe(cap - 1).where(_hecho).length >= paraAbrir;
+  Iterable<int> _casosDe(int cap) => [for (var i = 0; i < _casos.length; i++) if (_casos[i].capitulo == cap) i];
+  bool _abierto(int cap) => cap == 11 ? _golpeAbierto : cap == 1 || _casosDe(cap - 1).where(_hecho).length >= paraAbrir;
 
   Future<void> _ve(Widget w) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
     if (mounted) setState(() {});
   }
 
-  void _historia(int i) => _ve(Juego(historia: widget.historia, indice: i, memoria: widget.memoria, abierto: _abierto));
+  void _historia(int i) => _ve(Juego(historia: _casos, indice: i, memoria: widget.memoria, prefijo: _prefijo, abierto: _abierto));
 
   @override
   Widget build(BuildContext context) {
-    final hoy = diaDe(DateTime.now()), diario = widget.diarios[hoy % widget.diarios.length];
+    final hoy = diaDe(DateTime.now()), diario = widget.casos.diarios[hoy % widget.casos.diarios.length];
     final hoyHecho = widget.memoria.partida('d$hoy', diario).estrellas > 0, racha = widget.memoria.racha(hoy);
-    final siguiente = [for (var i = 0; i < widget.historia.length; i++) if (!_hecho(i) && _abierto(widget.historia[i].capitulo)) i].firstOrNull;
-    final estrellas = [for (var i = 0; i < widget.historia.length; i++) _de(i).estrellas].fold(0, (a, b) => a + b);
+    final siguiente = [for (var i = 0; i < _casos.length; i++) if (!_hecho(i) && _abierto(_casos[i].capitulo)) i].firstOrNull;
+    final estrellas = [for (var i = 0; i < _casos.length; i++) _de(i).estrellas].fold(0, (a, b) => a + b);
     return Scaffold(
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(18, 20, 18, 28), children: [
@@ -48,19 +55,19 @@ class _InicioState extends State<Inicio> {
               onPressed: () => setState(() => widget.memoria.silencio = !(Sonido.activo = !Sonido.activo)),
               icon: Icon(Sonido.activo ? Icons.volume_up : Icons.volume_off, color: tenue),
             ),
-            IconButton(tooltip: 'Cómo se juega', onPressed: () => muestraReglas(context), icon: const Icon(Icons.help_outline, color: tenue)),
+            IconButton(tooltip: 'Cómo se juega', onPressed: () => muestraReglas(context, golpe: golpe), icon: const Icon(Icons.help_outline, color: tenue)),
           ]),
           const SizedBox(height: 8),
-          const Text('Dibuja la noche. Descubre el crimen. Cámbialo.', style: TextStyle(fontSize: 17, color: tenue, height: 1.4)),
+          Text(golpe ? 'Dibuja la noche. Envenena. Que cargue otro con la culpa.' : 'Dibuja la noche. Descubre el crimen. Cámbialo.', style: const TextStyle(fontSize: 17, color: tenue, height: 1.4)),
           const SizedBox(height: 18),
           SizedBox(height: 132, child: CustomPaint(painter: _Hilos(), child: const SizedBox.expand())),
           const SizedBox(height: 18),
           if (siguiente != null)
             FilledButton(
               onPressed: () => _historia(siguiente),
-              child: Text(siguiente == 0 ? 'Jugar' : 'Seguir: caso ${siguiente + 1}'),
+              child: Text(siguiente == 0 ? (golpe ? 'Dar el primer golpe' : 'Jugar') : 'Seguir: ${golpe ? 'golpe' : 'caso'} ${siguiente + 1}'),
             ),
-          if (_abierto(3)) ...[
+          if (!golpe && _abierto(3)) ...[
             const SizedBox(height: 10),
             OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52), side: const BorderSide(color: borde), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
@@ -68,14 +75,25 @@ class _InicioState extends State<Inicio> {
               child: Text('${hoyHecho ? 'Caso de hoy resuelto' : 'Caso de hoy'}${racha > 0 ? '. Racha: $racha ${racha == 1 ? 'día' : 'días'}' : ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             ),
           ],
-          for (final MapEntry(key: n, value: c) in capitulos.entries) ...[
+          const SizedBox(height: 26),
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(minimumSize: const Size(0, 50), foregroundColor: tenue, selectedForegroundColor: noche, selectedBackgroundColor: golpe ? alerta : luna, side: const BorderSide(color: borde), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, fontFamily: 'Figtree')),
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.search), label: Text('Detective')),
+              ButtonSegment(value: true, icon: Icon(Icons.science), label: Text('Asesino')),
+            ],
+            selected: {golpe},
+            onSelectionChanged: (s) => setState(() => widget.memoria.golpe = golpe = s.single),
+          ),
+          for (final MapEntry(key: n, value: c) in _capitulos.entries) ...[
             const SizedBox(height: 28),
             Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
               Text(c.titulo, style: titulo(22, _abierto(n) ? claro : tenue)),
-              if (n == 1) Text('$estrellas de ${widget.historia.length * 3} estrellas', style: const TextStyle(color: tenue)),
+              if (n == _capitulos.keys.first) Text('$estrellas de ${_casos.length * 3} estrellas', style: const TextStyle(color: tenue)),
             ]),
             const SizedBox(height: 3),
-            Text(_abierto(n) ? c.novedad : 'Se abre al resolver $paraAbrir casos de «${capitulos[n - 1]!.titulo}».', style: const TextStyle(color: tenue, height: 1.35)),
+            Text(_abierto(n) ? c.novedad : 'Se abre al resolver $paraAbrir casos de «${(_capitulos[n - 1] ?? capitulos[1]!).titulo}».', style: const TextStyle(color: tenue, height: 1.35)),
             if (_abierto(n)) ...[
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [for (final i in _casosDe(n)) _boton(i, i == siguiente)]),
@@ -143,7 +161,7 @@ class _Hilos extends CustomPainter {
   bool shouldRepaint(_Hilos o) => false;
 }
 
-Future<void> muestraReglas(BuildContext context) => showModalBottomSheet<void>(
+Future<void> muestraReglas(BuildContext context, {bool golpe = false}) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -152,7 +170,11 @@ Future<void> muestraReglas(BuildContext context) => showModalBottomSheet<void>(
         padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Cómo se juega', style: titulo(28)),
-          for (final (t, d) in const [
+          for (final (t, d) in golpe ? const [
+            ('Dibuja la noche', 'Tu hilo ya está puesto. Averigua por dónde pasaron los demás. Nadie repite sala, y nadie se queda a solas con tu víctima.'),
+            ('Descubre quién sospecha', 'Una persona te miente porque sospecha de ti. Tu víctima no sabe nada y dice la verdad. Las pruebas siempre son ciertas.'),
+            ('Da el golpe', 'Usa tus cartas para quedarte a solas con tu víctima. A otra hora, antes o después, debe quedarse a solas con ella quien sospecha de ti. Tu veneno hace efecto a las doce y le echarán la culpa.'),
+          ] : const [
             ('Dibuja la noche', 'Cada persona es un hilo que pasa por una sala cada hora. Nadie repite sala. Pasa el dedo por el tablero, o toca una casilla. Tócala otra vez para tacharla.'),
             ('Descubre el crimen', 'Solo una vez en toda la noche quedan dos personas a solas: una envenena a la otra. Solo miente quien asesina, y las pruebas siempre son ciertas.'),
             ('Cambia el destino', 'Suelta tus cartas sobre los hilos. El asesino atacará en cuanto pille a su víctima a solas y, si no lo consigue, irá a por ella a última hora. Haz que entonces haya testigos.'),

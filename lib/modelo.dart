@@ -114,17 +114,11 @@ List<Jugada> opciones(TipoCarta t, int gente, int nSalas, int horas) => [
         for (var o = 0; o < (t == TipoCarta.apagon ? 1 : t.sobrePersona ? gente : nSalas); o++) Jugada(t, o, h)
     ];
 
-/// Cómo acaba la noche. `crimen` es la hora del asesinato, o null si se evita.
-typedef Desenlace = ({Noche noche, int? crimen, bool acecho});
-
-/// Aplica las cartas. Si a la última hora aún no ha habido crimen, el asesino va a por su víctima.
-Desenlace vive(Noche original, int asesino, int victima, List<Jugada> plan) {
+/// La noche después de jugar las cartas.
+Noche aplica(Noche original, List<Jugada> plan) {
   final n = [for (final r in original) [...r]];
-  final fin = n.first.length - 1;
   final orden = [...plan]..sort((x, y) => x.tipo.index - y.tipo.index);
-  int? crimen;
-  var acecho = false;
-  for (var h = 0; h <= fin; h++) {
+  for (var h = 0; h < n.first.length; h++) {
     for (final c in orden) {
       if (c.hora != h) continue;
       switch (c.tipo) {
@@ -144,13 +138,37 @@ Desenlace vive(Noche original, int asesino, int victima, List<Jugada> plan) {
           }
       }
     }
-    if (h == fin && crimen == null) {
-      acecho = n[asesino][h] != n[victima][h];
-      n[asesino][h] = n[victima][h];
-    }
-    if (n[asesino][h] == n[victima][h] && cuantos(n, h, n[victima][h]) == 2) crimen ??= h;
   }
-  return (noche: n, crimen: crimen, acecho: acecho);
+  return n;
+}
+
+/// Primera hora en la que dos personas están a solas, o null.
+int? aSolas(Noche n, int a, int b) {
+  for (var h = 0; h < n.first.length; h++) {
+    if (n[a][h] == n[b][h] && cuantos(n, h, n[a][h]) == 2) return h;
+  }
+  return null;
+}
+
+/// Cómo acaba la noche. `crimen` es la hora del asesinato, o null si se evita.
+typedef Desenlace = ({Noche noche, int? crimen, bool acecho});
+
+/// Si a la última hora aún no ha habido crimen, el asesino va a por su víctima.
+Desenlace vive(Noche original, int asesino, int victima, List<Jugada> plan) {
+  final n = aplica(original, plan), fin = n.first.length - 1;
+  final antes = aSolas(n, asesino, victima);
+  if (antes != null && antes < fin) return (noche: n, crimen: antes, acecho: false);
+  final acecho = n[asesino][fin] != n[victima][fin];
+  n[asesino][fin] = n[victima][fin];
+  return (noche: n, crimen: aSolas(n, asesino, victima), acecho: acecho);
+}
+
+/// Modo asesino: hora en la que tú quedas a solas con la víctima y hora en la que queda quien cargará con la culpa.
+typedef Golpe = ({Noche noche, int? tuya, int? suya});
+
+Golpe golpea(Noche original, int asesino, int victima, int cabeza, List<Jugada> plan) {
+  final n = aplica(original, plan);
+  return (noche: n, tuya: aSolas(n, asesino, victima), suya: aSolas(n, cabeza, victima));
 }
 
 /// Un paso de razonamiento: mirando `pistas` se descartan `descartes` ([persona, hora, sala]) e `inocentes`.
@@ -169,7 +187,7 @@ class Paso {
 }
 
 class Caso {
-  Caso({required this.capitulo, required this.noche, required this.asesino, required this.victima, required this.dichos, required this.pruebas, required this.mano, required this.plan, required this.pasos, required this.dificultad, required this.nSalas, this.dados = 0});
+  Caso({required this.capitulo, required this.noche, required this.asesino, required this.victima, required this.dichos, required this.pruebas, required this.mano, required this.plan, required this.pasos, required this.dificultad, required this.nSalas, this.dados = 0, int? mentiroso}) : mentiroso = mentiroso ?? asesino;
 
   Caso.deJson(Map<String, dynamic> j)
       : capitulo = j['c'] as int,
@@ -183,13 +201,15 @@ class Caso {
         plan = [for (final p in j['g'] as List) Jugada.deJson(p as List)],
         pasos = [for (final p in j['r'] as List) Paso.deJson(p as List)],
         dificultad = j['x'] as int,
-        dados = j['dado'] as int;
+        dados = j['dado'] as int,
+        mentiroso = (j['z'] ?? j['k']) as int;
 
   Map<String, Object> aJson() => {
         'c': capitulo, 's': nSalas, 'n': noche, 'k': asesino, 'v': victima, //
         'd': [for (final p in dichos) p.aJson()], 'e': [for (final p in pruebas) p.aJson()],
         'm': [for (final m in mano) m.name], 'g': [for (final p in plan) p.aJson()],
         'r': [for (final p in pasos) p.aJson()], 'x': dificultad, 'dado': dados,
+        if (esGolpe) 'z': mentiroso,
       };
 
   final int capitulo, nSalas, asesino, victima, dificultad;
@@ -204,6 +224,17 @@ class Caso {
   /// Cuántos hilos vienen ya dibujados (solo en los primeros casos).
   final int dados;
 
+  /// Quién miente. En la historia es el asesino; en el modo asesino, quien sospecha de ti.
+  final int mentiroso;
+  bool get esGolpe => mentiroso != asesino;
+
+  /// ¿Se consigue el objetivo con estas cartas?
+  bool logra(List<Jugada> plan) {
+    if (!esGolpe) return vive(noche, asesino, victima, plan).crimen == null;
+    final g = golpea(noche, asesino, victima, mentiroso, plan);
+    return g.tuya != null && g.suya != null;
+  }
+
   int get gente => noche.length;
   int get horas => noche.first.length;
   Encuentro get crimen => encuentros(noche).single;
@@ -211,8 +242,10 @@ class Caso {
   static List<Caso> lista(Object json) => [for (final c in json as List) Caso.deJson(c as Map<String, dynamic>)];
 }
 
-/// Los dos bloques de casos del archivo de datos.
-({List<Caso> historia, List<Caso> diarios}) leeCasos(String texto) {
+/// Los bloques de casos del archivo de datos.
+typedef Casos = ({List<Caso> historia, List<Caso> diarios, List<Caso> golpes});
+
+Casos leeCasos(String texto) {
   final j = jsonDecode(texto) as Map<String, dynamic>;
-  return (historia: Caso.lista(j['historia'] as Object), diarios: Caso.lista(j['diarios'] as Object));
+  return (historia: Caso.lista(j['historia'] as Object), diarios: Caso.lista(j['diarios'] as Object), golpes: Caso.lista(j['golpes'] as Object));
 }

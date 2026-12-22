@@ -9,12 +9,12 @@ import 'modelo.dart';
 
 enum Acto { dibujo, revelado, rescate, ganado }
 
-/// Qué falla en la noche dibujada.
+/// Qué falla en la noche dibujada. `encuentros`: a solas en toda la noche o, en el modo asesino, a solas con tu víctima.
 typedef Revision = ({List<bool> dichos, List<bool> pruebas, int encuentros, bool encaja});
 
 class Partida {
   Partida(this.caso) {
-    sitios = [for (var p = 0; p < caso.gente; p++) [for (var h = 0; h < caso.horas; h++) p < caso.dados ? caso.noche[p][h] : null]];
+    sitios = [for (var p = 0; p < caso.gente; p++) [for (var h = 0; h < caso.horas; h++) fijo(p) ? caso.noche[p][h] : null]];
     jugadas = List.filled(caso.mano.length, null);
     if (caso.dados == caso.gente) acto = Acto.rescate;
   }
@@ -44,7 +44,9 @@ class Partida {
 
   static int _i(int p, int h, int s) => p * 100 + h * 10 + s;
   bool cruz(int p, int h, int s) => cruces.contains(_i(p, h, s));
-  bool fijo(int p) => p < caso.dados;
+  
+  /// Hilos que vienen dibujados: los regalados y, en el modo asesino, el tuyo.
+  bool fijo(int p) => p < caso.dados || (caso.esGolpe && p == caso.asesino);
 
   /// Coloca a alguien. Como nadie repite sala, se borra de esa sala a cualquier otra hora.
   void coloca(int p, int h, int s) {
@@ -74,13 +76,20 @@ class Partida {
   /// Solo se revisa con todos los hilos puestos: así no se puede resolver probando casilla a casilla.
   Revision? revisa() {
     if (!todoDibujado) return null;
-    final n = noche, e = encuentros(n);
+    final n = noche, v = caso.victima;
+    final e = encuentros(n).where((e) => !caso.esGolpe || e.quienes.contains(v)).toList();
     final d = [for (final p in caso.dichos) p.cumple(n)], pr = [for (final p in caso.pruebas) p.cumple(n)];
     final mienten = [for (var p = 0; p < d.length; p++) if (!d[p]) p];
-    return (dichos: d, pruebas: pr, encuentros: e.length, encaja: !pr.contains(false) && mienten.length == 1 && e.length == 1 && e.single.quienes.contains(mienten.single));
+    final cuadra = mienten.length == 1 && (caso.esGolpe ? e.isEmpty && mienten.single != v : e.length == 1 && e.single.quienes.contains(mienten.single));
+    return (dichos: d, pruebas: pr, encuentros: e.length, encaja: !pr.contains(false) && cuadra);
   }
 
-  Desenlace get desenlace => vive(caso.noche, caso.asesino, caso.victima, [for (final j in jugadas) ?j]);
+  Desenlace get desenlace => vive(caso.noche, caso.asesino, caso.victima, _plan);
+  Golpe get golpe => golpea(caso.noche, caso.asesino, caso.victima, caso.mentiroso, _plan);
+  List<Jugada> get _plan => [for (final j in jugadas) ?j];
+
+  /// ¿Bastan las cartas puestas para conseguir el objetivo?
+  bool get logrado => caso.logra(_plan);
   bool get rescateLimpio => movimientos <= caso.mano.length + 2;
 
   void gana() {
@@ -167,6 +176,10 @@ class Memoria {
 
   bool get silencio => _p.getBool('silencio') ?? false;
   set silencio(bool v) => _p.setBool('silencio', v);
+
+  /// Última lista abierta en el inicio: detective o asesino.
+  bool get golpe => _p.getBool('golpe') ?? false;
+  set golpe(bool v) => _p.setBool('golpe', v);
 
   /// Días seguidos resolviendo el caso diario.
   int racha(int hoy) => hoy - (_p.getInt('ultimoDia') ?? -9) <= 1 ? _p.getInt('racha') ?? 0 : 0;

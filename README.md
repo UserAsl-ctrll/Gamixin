@@ -1,7 +1,7 @@
 # Antes de Medianoche
 
 Juego de deducción para Android e iOS (Flutter). Dibujas la noche con hilos, descubres el crimen y lo cambias.
-Sin servidor, sin cuentas y sin conexión. 60 casos en 5 capítulos y 75 casos diarios.
+Sin servidor, sin cuentas y sin conexión. 60 casos de detective, 75 diarios y 34 golpes del modo asesino.
 
 ## Dónde está cada cosa
 | Archivo | Qué hace |
@@ -22,12 +22,13 @@ Sin servidor, sin cuentas y sin conexión. 60 casos en 5 capítulos y 75 casos d
 flutter test
 python3 herramientas/verifica.py
 dart run herramientas/generar.dart 3 20 7 nuevos.json   # capítulo, cuántos, semilla, salida
+dart run herramientas/generar.dart 13 20 7 nuevos.json  # 11 a 14: modo asesino (bloque `golpes`)
 flutter build apk --release --target-platform android-arm64
 flutter build ipa            # solo en un Mac con Xcode y cuenta de Apple
 ```
 
 ## Añadir casos
-Añade los nuevos al final de `diarios` en `assets/casos.json`. No reordenes `historia`: el progreso se guarda por posición.
+Añade los nuevos al final de `diarios` en `assets/casos.json`. No reordenes `historia` ni `golpes`: el progreso se guarda por posición.
 
 ## Antes de publicar
 - Firma: ahora el APK usa la clave de pruebas. Google Play exige una clave propia, y cambiarla obliga a reinstalar.
